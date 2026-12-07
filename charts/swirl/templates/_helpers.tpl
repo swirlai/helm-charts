@@ -53,3 +53,21 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- default "default" .Values.swirl.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+#### Django secret key
+{{/*
+"true" when the chart keeps a generated SECRET_KEY for this release: the
+feature is on and the operator has not supplied SECRET_KEY in
+swirl.secret.envSecrets. Empty otherwise.
+*/}}
+{{- define "swirl.generatedSecretKey.enabled" -}}
+{{- $envSecrets := default dict .Values.swirl.secret.envSecrets -}}
+{{- if and .Values.swirl.secret.generateSecretKey (not (hasKey $envSecrets "SECRET_KEY")) -}}
+true
+{{- end -}}
+{{- end }}
+
+{{- define "swirl.generatedSecretKey.name" -}}
+{{- printf "%s-%s" (include "swirl.name" .) "django-secret-key" -}}
+{{- end }}
+
