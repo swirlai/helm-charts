@@ -334,6 +334,16 @@ mcp:
       azurePublicIPName: "swirl-mcp-public-ip"
 ```
 
+### Upgrading to 0.4.0
+
+Chart 0.4.0 gives each release its own Django `SECRET_KEY`. Until now a release that did not set `SECRET_KEY` in `swirl.secret.envSecrets` ran on the key built into the SWIRL image, which is the same in every copy of SWIRL.
+
+- On the first install or upgrade with 0.4.0 the chart generates a key, stores it in the Secret `<name>-django-secret-key` and gives it to every SWIRL pod. Later upgrades read it back and keep it. The Secret is kept on uninstall.
+- **The first upgrade of an existing release signs every user out once**, and password-reset links that are still open stop working. Nothing else changes.
+- To choose the key yourself, set `SECRET_KEY` in `swirl.secret.envSecrets`; the chart then generates nothing.
+- To keep the previous behaviour, set `swirl.secret.generateSecretKey: false`.
+- If you render the chart without cluster access (`helm template`, some GitOps controllers), set `SECRET_KEY` in `swirl.secret.envSecrets`. Those tools cannot read the stored key back, so the chart would generate a new one on every render and sign everyone out each time.
+
 ### Upgrading to 0.3.0
 
 Chart 0.3.0 changes the `mcp` values incompatibly. If you have `mcp.enabled: true`:

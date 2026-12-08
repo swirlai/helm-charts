@@ -103,3 +103,59 @@ jobs:
               helm template "$chart" -f "$values" | kubeconform -strict -summary || exit 1
             done
           done
+  # DS-5786: the generated SECRET_KEY must be created once and kept. That
+  # depends on `lookup`, which only works against a cluster, so it is checked
+  # on a throwaway kind cluster. The SWIRL image is private and is not pulled:
+  # hooks are skipped and nothing waits for the pods, only the Secret is read.
+  secret-key-kept-on-upgrade:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v5
+        with:
+          version: v3.14.0
+
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+
+      - name: Install, upgrade and compare the key
+        run: |
+          set -euo pipefail
+          key() { kubectl -n swirl get secret swirl-django-secret-key -o jsonpath='{.data.SECRET_KEY}'; }
+          kubectl create namespace swirl
+
+          echo "--- install: a key is generated"
+          helm install swirl charts/swirl --no-hooks
+          first="$(key)"
+          [ "$(printf '%s' "$first" | base64 -d | wc -c)" -eq 64 ] || { echo "key is not 64 characters"; exit 1; }
+
+          echo "--- every SWIRL pod template reads it"
+          kubectl -n swirl get deploy -o yaml | grep -c 'name: swirl-django-secret-key' | grep -qv '^0$'
+
+          echo "--- upgrade twice: the key is kept"
+          helm upgrade swirl charts/swirl --no-hooks
+          [ "$(key)" = "$first" ] || { echo "key changed on upgrade"; exit 1; }
+          helm upgrade swirl charts/swirl --no-hooks --set swirl.replicaCount=2
+          [ "$(key)" = "$first" ] || { echo "key changed on second upgrade"; exit 1; }
+
+          echo "--- uninstall keeps the Secret, a re-install takes it up again"
+          helm uninstall swirl --no-hooks
+          [ "$(key)" = "$first" ] || { echo "key was removed on uninstall"; exit 1; }
+          helm install swirl charts/swirl --no-hooks
+          [ "$(key)" = "$first" ] || { echo "key changed on re-install"; exit 1; }
+          helm uninstall swirl --no-hooks
+          kubectl -n swirl delete secret swirl-django-secret-key
+
+          echo "--- a supplied key: nothing is generated"
+          helm install swirl charts/swirl --no-hooks --set swirl.secret.envSecrets.SECRET_KEY=supplied-by-the-operator
+          if kubectl -n swirl get secret swirl-django-secret-key >/dev/null 2>&1; then echo "a key was generated beside the supplied one"; exit 1; fi
+          [ "$(kubectl -n swirl get secret swirl-env-secrets -o jsonpath='{.data.SECRET_KEY}' | base64 -d)" = "supplied-by-the-operator" ]
+          helm uninstall swirl --no-hooks
+
+          echo "--- switched off: nothing is generated"
+          helm install swirl charts/swirl --no-hooks --set swirl.secret.generateSecretKey=false
+          if kubectl -n swirl get secret swirl-django-secret-key >/dev/null 2>&1; then echo "a key was generated with the feature off"; exit 1; fi
+          echo "all checks passed"

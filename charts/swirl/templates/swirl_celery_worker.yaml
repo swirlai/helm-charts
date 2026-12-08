@@ -77,6 +77,10 @@ spec:
                 name: {{ printf "%s-%s" (include "swirl.name" $) "env-config" | quote }}
             - secretRef:
                 name: {{ printf "%s-%s" (include "swirl.name" $) "env-secrets" | quote }}
+            {{- if include "swirl.generatedSecretKey.enabled" $ }}
+            - secretRef:
+                name: {{ include "swirl.generatedSecretKey.name" $ | quote }}
+            {{- end }}
           env:
             - name: CELERY_QUEUES
               value: {{ $cfg.queues | quote }}

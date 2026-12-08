@@ -79,6 +79,14 @@ swirl:
 
   # Secret environment variables (loaded from Kubernetes secrets)
   secret:
+    # Django SECRET_KEY of this release. When true and SECRET_KEY is not given
+    # in envSecrets, the chart generates one on install, keeps it across
+    # upgrades and gives it to every SWIRL pod. Set to false to run on the key
+    # built into the image (the same in every copy of SWIRL). If your tooling
+    # renders the chart without cluster access (helm template, some GitOps
+    # controllers), supply SECRET_KEY in envSecrets instead: such tools cannot
+    # read the stored key back and would generate a new one on every render.
+    generateSecretKey: true
     envSecrets:
 
   # Container image configuration

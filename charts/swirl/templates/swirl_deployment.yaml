@@ -87,6 +87,10 @@ spec:
                 name: {{ printf "%s-%s" (include "swirl.name" $) "env-config" | quote }}
             - secretRef:
                 name: {{ printf "%s-%s" (include "swirl.name" $) "env-secrets" | quote }}
+            {{- if include "swirl.generatedSecretKey.enabled" $ }}
+            - secretRef:
+                name: {{ include "swirl.generatedSecretKey.name" $ | quote }}
+            {{- end }}
           volumeMounts:
           - mountPath: /app/logs
             name: {{ printf "%s-%s" (include "swirl.name" $) "logs" | quote }}
@@ -176,6 +180,10 @@ spec:
                 name: {{ printf "%s-%s" (include "swirl.name" $) "env-config" | quote }}
             - secretRef:
                 name: {{ printf "%s-%s" (include "swirl.name" $) "env-secrets" | quote }}
+            {{- if include "swirl.generatedSecretKey.enabled" $ }}
+            - secretRef:
+                name: {{ include "swirl.generatedSecretKey.name" $ | quote }}
+            {{- end }}
           resources:
             {{- toYaml .Values.swirl.resources | nindent 12 }}
       {{- with .Values.swirl.nodeSelector }}
