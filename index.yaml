@@ -3,6 +3,36 @@ entries:
   swirl:
   - apiVersion: v2
     appVersion: stable
+    created: "2026-12-08T00:11:54.90408776Z"
+    description: A Helm chart for deploying Swirl AI-powered search platform on Azure
+      Kubernetes Service (AKS)
+    digest: c19d955538c824a4c7213f029086063c1bd7d3f554bae31d1ee55fef4835f755
+    home: https://swirl.today
+    keywords:
+    - swirl
+    - search
+    - ai
+    - rag
+    - azure
+    - aks
+    - enterprise-search
+    - metasearch
+    - ai-search
+    kubeVersion: '>=1.25.0-0'
+    maintainers:
+    - email: support@swirlaiconnect.com
+      name: Swirl AI Team
+      url: https://swirlaiconnect.com
+    name: swirl
+    sources:
+    - https://github.com/swirlai/swirl-search
+    - https://github.com/swirlai/helm-charts
+    type: application
+    urls:
+    - https://github.com/swirlai/helm-charts/releases/download/swirl-0.4.0/swirl-0.4.0.tgz
+    version: 0.4.0
+  - apiVersion: v2
+    appVersion: stable
     created: "2026-10-07T17:08:38.179312837Z"
     description: A Helm chart for deploying Swirl AI-powered search platform on Azure
       Kubernetes Service (AKS)
@@ -272,4 +302,4 @@ entries:
     urls:
     - https://github.com/swirlai/helm-charts/releases/download/swirl-search-0.1.20/swirl-search-0.1.20.tgz
     version: 0.1.20
-generated: "2026-10-07T17:08:38.179341746Z"
+generated: "2026-12-08T00:11:54.904119688Z"
