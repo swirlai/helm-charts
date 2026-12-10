@@ -12,10 +12,10 @@ on:
         required: false
         type: string
 
+# The chart releaser pushes the updated index.yaml to the gh-pages branch, and
+# GitHub Pages builds the site from that branch by itself.
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 jobs:
   release:
@@ -64,20 +64,3 @@ jobs:
         env:
           CR_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
           CR_SKIP_EXISTING: false
-
-      - name: Checkout gh-pages
-        uses: actions/checkout@v7
-        with:
-          ref: gh-pages
-          path: gh-pages
-
-      - name: Update GitHub Pages
-        uses: actions/configure-pages@v6
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: gh-pages
-
-      - name: Deploy to GitHub Pages
-        uses: actions/deploy-pages@v5

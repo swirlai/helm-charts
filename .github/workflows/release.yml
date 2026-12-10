@@ -8,10 +8,11 @@ on:
     paths:
       - 'charts/**'
 
+# The chart releaser pushes the updated index.yaml to the gh-pages branch, and
+# GitHub Pages builds the site from that branch by itself. Nothing here deploys
+# Pages, so the job needs to write contents only.
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 jobs:
   release:
@@ -40,28 +41,3 @@ jobs:
         env:
           CR_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
           CR_SKIP_EXISTING: true
-
-  publish-pages:
-    needs: release
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Checkout gh-pages
-        uses: actions/checkout@v7
-        with:
-          ref: gh-pages
-          path: gh-pages
-
-      - name: Setup Pages
-        uses: actions/configure-pages@v6
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: gh-pages
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v5
