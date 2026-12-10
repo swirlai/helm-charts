@@ -24,9 +24,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
-  checks: write
-  pull-requests: write
 
 jobs:
   build:
@@ -36,7 +33,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Check Spelling
-        uses: crate-ci/typos@master  # From here:  https://github.com/crate-ci/typos
+        uses: crate-ci/typos@530a344fe896d73d3051f14d9985d10463c95fba  # v1.53.0, from https://github.com/crate-ci/typos
         with:
           config: ./.github/workflows/typos.toml
           write_changes: true  # Writes changes on the Action's local checkout

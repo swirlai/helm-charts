@@ -32,23 +32,24 @@ jobs:
           git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
 
       - name: Install Helm
-        uses: azure/setup-helm@v5
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e  # v5.1.0
         with:
           version: v3.14.0
 
-      - name: Add Helm repositories
-        run: |
-          helm repo add bitnami https://charts.bitnami.com/bitnami
-          helm repo update
-
       - name: Update chart version (if specified)
         if: ${{ github.event.inputs.version != '' && github.event.inputs.chart != '' }}
+        env:
+          # The inputs reach the script as data, never as part of it.
+          CHART: ${{ github.event.inputs.chart }}
+          VERSION: ${{ github.event.inputs.version }}
         run: |
-          CHART_PATH="charts/${{ github.event.inputs.chart }}"
+          case "$CHART" in *[!a-z0-9-]*|"") echo "Chart name may hold a-z, 0-9 and - only"; exit 1;; esac
+          case "$VERSION" in *[!0-9A-Za-z.+-]*|"") echo "Version may hold letters, digits and . + - only"; exit 1;; esac
+          CHART_PATH="charts/${CHART}"
           if [ -f "${CHART_PATH}/Chart.yaml" ]; then
-            sed -i "s/^version:.*/version: ${{ github.event.inputs.version }}/" "${CHART_PATH}/Chart.yaml"
+            sed -i "s/^version:.*/version: ${VERSION}/" "${CHART_PATH}/Chart.yaml"
             git add "${CHART_PATH}/Chart.yaml"
-            git commit -m "chore: bump ${{ github.event.inputs.chart }} to version ${{ github.event.inputs.version }}"
+            git commit -m "chore: bump ${CHART} to version ${VERSION}"
             git push
           else
             echo "Chart ${CHART_PATH} not found!"
@@ -56,7 +57,7 @@ jobs:
           fi
 
       - name: Run chart-releaser
-        uses: helm/chart-releaser-action@v1.7.0
+        uses: helm/chart-releaser-action@cae68fefc6b5f367a0275617c9f83181ba54714f  # v1.7.0
         with:
           charts_dir: charts
           config: .github/cr.yaml
