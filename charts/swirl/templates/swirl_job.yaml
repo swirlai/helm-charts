@@ -3,6 +3,7 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: {{ printf "%s-%s" (include "swirl.name" .) "post-deploy" | quote }}
+  namespace: {{ default (include "swirl.name" .) .Values.namespace | quote }}
   labels:
     {{- include "common.labels" . | nindent 4 }}
   annotations:
