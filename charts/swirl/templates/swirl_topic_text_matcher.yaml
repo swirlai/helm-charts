@@ -18,8 +18,17 @@ spec:
         app.kubernetes.io/name: "topic-text-matcher"
         app.kubernetes.io/instance: {{ .Release.Name }}
     spec:
+      automountServiceAccountToken: {{ .Values.topicTextMatcher.automountServiceAccountToken | default false }}
+      {{- with .Values.topicTextMatcher.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: topic-text-matcher
+          {{- with .Values.topicTextMatcher.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           image: "{{ default "swirlai/swirl-integrations" .Values.topicTextMatcher.image.repository }}:{{ .Values.topicTextMatcher.image.tag | default "topic-text-matcher" }}"
           imagePullPolicy: {{ default "Always" .Values.topicTextMatcher.image.pullPolicy | quote }}
           envFrom:

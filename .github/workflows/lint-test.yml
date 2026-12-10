@@ -167,3 +167,79 @@ jobs:
           helm install swirl charts/swirl --no-hooks --set swirl.secret.generateSecretKey=false
           if kubectl -n swirl get secret swirl-django-secret-key >/dev/null 2>&1; then echo "a key was generated with the feature off"; exit 1; fi
           echo "all checks passed"
+
+  # The network policies must let this release's SWIRL pods reach Redis and
+  # keep everything else out. Checked on a throwaway kind cluster with the
+  # public Redis image standing in for SWIRL's (which is private); the callers
+  # are short-lived pods that carry the labels of the pod they stand for.
+  network-policy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e  # v5.1.0
+        with:
+          version: v3.14.0
+
+      - name: Create kind cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376  # v1.15.2
+
+      - name: Install and check who reaches Redis
+        run: |
+          set -euo pipefail
+          # The other pods never start, but they are scheduled and would reserve
+          # every CPU of the runner: the Celery workers are left out and the
+          # rest ask for next to nothing, so that Redis fits.
+          REDIS="--set redisCache.image.repository=redis --set redisCache.image.tag=7 --set redisBroker.image.repository=redis --set redisBroker.image.tag=7"
+          REDIS="$REDIS --set celeryWorker.enabled=false --set swirl.resources.requests.cpu=50m --set swirl.resources.requests.memory=64Mi"
+          REDIS="$REDIS --set topicTextMatcher.resources.requests.cpu=50m --set topicTextMatcher.resources.requests.memory=64Mi"
+          kubectl create namespace swirl
+          kubectl create namespace other
+          # No hooks and no waiting: the SWIRL images are private and never start here.
+          helm install swirl charts/swirl --no-hooks $REDIS
+          kubectl -n swirl rollout status deploy/redis-cache deploy/redis-broker --timeout=240s \
+            || { kubectl -n swirl get pods; kubectl -n swirl describe pods -l app.kubernetes.io/name=redis-broker | tail -20; exit 1; }
+          [ "$(kubectl -n swirl get networkpolicy -o name | wc -l)" -eq 4 ] || { echo "expected 4 network policies"; exit 1; }
+
+          N=0
+          # connects <namespace> <labels> <service>: one attempt from a pod with these labels
+          connects() {
+            N=$((N+1))
+            kubectl -n "$1" run "caller-$N" --quiet --rm --attach --restart=Never --image=busybox:1.37 \
+              --labels="$2" --command -- sh -c "nc -w 3 $3.swirl.svc.cluster.local 6379 </dev/null" >/dev/null 2>&1
+          }
+          reaches() {  # must connect; a few tries while the pod network settles
+            for _ in 1 2 3 4 5; do connects "$@" && return 0; sleep 3; done
+            echo "::error::a pod labelled [$2] in namespace $1 cannot reach $3"; exit 1
+          }
+          blocked() {  # must not connect; a few tries while the policy is put in place
+            for _ in 1 2 3 4 5; do connects "$@" || return 0; sleep 3; done
+            echo "::error::a pod labelled [$2] in namespace $1 reaches $3"; exit 1
+          }
+          SWIRL="app.kubernetes.io/name=swirl,app.kubernetes.io/instance=swirl"
+          WORKER="app.kubernetes.io/name=celery-worker-search,app.kubernetes.io/instance=swirl"
+          JOB="app.kubernetes.io/name=swirl-job,app.kubernetes.io/instance=swirl"
+          MCP="app.kubernetes.io/name=mcp,app.kubernetes.io/instance=swirl"
+
+          for svc in redis-cache redis-broker; do
+            reaches swirl "$SWIRL"  "$svc"
+            reaches swirl "$WORKER" "$svc"
+            reaches swirl "$JOB"    "$svc"
+            blocked swirl "$MCP"    "$svc"
+            blocked swirl "app=something-else" "$svc"
+            blocked other "$SWIRL"  "$svc"
+            echo "$svc: SWIRL, worker and job pods connect; the MCP pod, an unrelated pod and another namespace do not"
+          done
+
+          echo "--- with the policies off, the same unrelated pod connects: the policies are what kept it out"
+          helm upgrade swirl charts/swirl --no-hooks $REDIS --set networkPolicy.enabled=false
+          [ "$(kubectl -n swirl get networkpolicy -o name | wc -l)" -eq 0 ] || { echo "policies were not removed"; exit 1; }
+          reaches swirl "app=something-else" redis-cache
+          reaches other "$SWIRL" redis-broker
+          echo "all checks passed"

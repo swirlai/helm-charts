@@ -18,6 +18,23 @@ defaultDockerRegistry:
   password:
 
 # ==============================================================================
+# Network policy
+# ==============================================================================
+# Redis, Tika and the topic text matcher serve SWIRL only and do not ask their
+# callers to sign in. With this on, only the SWIRL pods of this release can
+# connect to them. It takes effect where the cluster's network plugin enforces
+# NetworkPolicy and is ignored elsewhere. It does not restrict the SWIRL
+# service or the MCP service.
+networkPolicy:
+  enabled: true
+  # More callers to let in, as NetworkPolicy "from" entries, for example a
+  # Redis metrics exporter:
+  #   - namespaceSelector:
+  #       matchLabels:
+  #         kubernetes.io/metadata.name: monitoring
+  extraFrom: []
+
+# ==============================================================================
 # Swirl Application Configuration
 # ==============================================================================
 swirl:
@@ -94,6 +111,14 @@ swirl:
     pullPolicy: IfNotPresent
     repository: swirlai/release-swirl-search-enterprise
     tag: latest
+
+  # Where the SWIRL pod keeps /app/logs. true (the default, as before): a
+  # directory on the node, /var/log/<name>-logs, which a log agent on the node
+  # can read. false: a volume that lives and ends with the pod; use this
+  # where host paths are not allowed (Pod Security "baseline" and stricter).
+  # The pod's console output is in "kubectl logs" either way.
+  logs:
+    hostPath: true
 
   # Lease processor configuration
   leaseprocessor:
@@ -177,6 +202,10 @@ swirl:
     annotations: {}
     create: false
     name: ''
+    # Mount the service account token in the SWIRL and Celery worker pods.
+    # SWIRL does not call the Kubernetes API; set to false unless something
+    # you add to the pods needs the token.
+    automountToken: true
 
   # Storage Class configurations for persistent storage
   storageClass:
@@ -246,6 +275,11 @@ swirl:
 redisCache:
   enabled: true
   replicaCount: 1
+  # Security context of the pod and of its container
+  podSecurityContext: {}
+  securityContext: {}
+  # The pod does not call the Kubernetes API, so it gets no service account token
+  automountServiceAccountToken: false
   image:
     pullPolicy: Always
     repository: swirlai/release-redis-enterprise
@@ -258,6 +292,11 @@ redisCache:
 redisBroker:
   enabled: true
   replicaCount: 1
+  # Security context of the pod and of its container
+  podSecurityContext: {}
+  securityContext: {}
+  # The pod does not call the Kubernetes API, so it gets no service account token
+  automountServiceAccountToken: false
   image:
     pullPolicy: Always
     repository: swirlai/release-redis-enterprise
@@ -277,6 +316,11 @@ redisBroker:
 tika:
   enabled: true
   replicaCount: 1
+  # Security context of the pod and of its container
+  podSecurityContext: {}
+  securityContext: {}
+  # The pod does not call the Kubernetes API, so it gets no service account token
+  automountServiceAccountToken: false
   image:
     pullPolicy: Always
     repository: swirlai/release-tika-enterprise
@@ -292,6 +336,11 @@ tika:
 mcp:
   enabled: false
   replicaCount: 1
+  # Security context of the pod and of its container
+  podSecurityContext: {}
+  securityContext: {}
+  # The pod does not call the Kubernetes API, so it gets no service account token
+  automountServiceAccountToken: false
   port: 8675
   # SWIRL base URL the MCP server calls. Empty = the in-cluster SWIRL service.
   baseUrl: ""
@@ -306,7 +355,9 @@ mcp:
     # static mode: key in swirl.secret.envSecrets that holds the token value.
     # The value must be at most 40 characters (for example: openssl rand -hex 20).
     tokenSecretKey: SWIRL_MCP_TOKEN
-    # static mode: the SWIRL user the token is provisioned for.
+    # static mode: the SWIRL user the token is provisioned for. Every MCP
+    # caller acts as this user, so a user with only the access the callers
+    # need is a better choice than admin.
     tokenUser: admin
     oidc:
       issuer: ""
@@ -319,7 +370,8 @@ mcp:
   tokenJob:
     enabled: true
   service:
-    # ClusterIP (default) or LoadBalancer. LoadBalancer requires auth.mode=oidc.
+    # ClusterIP (default) or LoadBalancer. Anything but ClusterIP requires
+    # auth.mode=oidc.
     type: ClusterIP
     # Azure Load Balancer configuration, used when type is LoadBalancer
     loadBalancer:
@@ -354,6 +406,11 @@ topicTextMatcher:
       THREAD_COUNT: "2"      # Number of threads per worker
       WORKER_TIMEOUT: "240"  # Worker timeout in seconds
   replicaCount: 1
+  # Security context of the pod and of its container
+  podSecurityContext: {}
+  securityContext: {}
+  # The pod does not call the Kubernetes API, so it gets no service account token
+  automountServiceAccountToken: false
   image:
     pullPolicy: Always
     repository: swirlai/release-topic-text-matcher-enterprise
@@ -558,6 +615,10 @@ celeryWorker:
 
   # Pod annotations
   podAnnotations:
+
+  # Security context of the worker pods and of their container
+  podSecurityContext: {}
+  securityContext: {}
 
   # Override for service for celery worker container start/loading script configuration
   configMap:

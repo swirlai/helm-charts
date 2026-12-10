@@ -1,13 +1,18 @@
 set -e  # Exit the script if any command fails
 
-# Helper function to update fields in the config JSON using jq
+# Helper function to update fields in the config JSON using jq.
+# Further arguments go to jq: pass a value with --arg and use it in the filter
+# as a variable, so that jq reads it as text and never as part of the filter.
+# The working file is made beside the target, because /tmp holds this script
+# and is read-only.
 function update_json() {
   local input_file=$1
   local jq_filter=$2
+  shift 2
   local tmp_file
-  tmp_file=$(mktemp)
+  tmp_file=$(mktemp "${input_file}.XXXXXX")
 
-  jq "$jq_filter" "$input_file" > "$tmp_file" && mv "$tmp_file" "$input_file"
+  jq "$@" "$jq_filter" "$input_file" > "$tmp_file" && mv "$tmp_file" "$input_file"
 }
 
 # Create a Django superuser usingenvironment variables for email and password
@@ -33,11 +38,11 @@ if [ -n "$MSAL_AUTH_REDIRECT_URI" ]; then
 
     # Update authenticator config with values from environment variables
     update_json "$AUTH_TARGET" '.[0].fields.active = true'
-    update_json "$AUTH_TARGET" '.[0].fields.client_id = "'"$MS_AUTH_CLIENT_ID"'"'
-    update_json "$AUTH_TARGET" '.[0].fields.client_secret = "'"$MICROSOFT_CLIENT_SECRET"'"'
-    update_json "$AUTH_TARGET" '.[0].fields.app_uri = "https://'"$SWIRL_FQDN"'"'
-    update_json "$AUTH_TARGET" '.[0].fields.auth_uri = "'"$MSAL_AUTH_AUTHORITY"'"'
-    update_json "$AUTH_TARGET" '.[0].fields.token_uri = "'"$OAUTH_CONFIG_TOKEN_ENDPOINT"'"'
+    update_json "$AUTH_TARGET" '.[0].fields.client_id = $v' --arg v "$MS_AUTH_CLIENT_ID"
+    update_json "$AUTH_TARGET" '.[0].fields.client_secret = $v' --arg v "$MICROSOFT_CLIENT_SECRET"
+    update_json "$AUTH_TARGET" '.[0].fields.app_uri = "https://" + $v' --arg v "$SWIRL_FQDN"
+    update_json "$AUTH_TARGET" '.[0].fields.auth_uri = $v' --arg v "$MSAL_AUTH_AUTHORITY"
+    update_json "$AUTH_TARGET" '.[0].fields.token_uri = $v' --arg v "$OAUTH_CONFIG_TOKEN_ENDPOINT"
   else
     echo "No MICROSOFT_CLIENT_SECRET configuration detected, Microsoft authentication for search providers will not be enabled"
   fi
@@ -50,7 +55,7 @@ fi
 if [ "$AZ_GOV_COMPATIBLE" == "true" ]; then
   echo "Processing Search Providers for Azure Government"
   PROVIDERS_FILE="/app/SearchProviders/preloaded.json"
-  tmp_file=$(mktemp)
+  tmp_file=$(mktemp "${PROVIDERS_FILE}.XXXXXX")
 
   # Replace microsoft.com with microsoft.us for all entries
   sed 's/microsoft\.com/microsoft.us/g' "$PROVIDERS_FILE" > "$tmp_file" && mv "$tmp_file" "$PROVIDERS_FILE"

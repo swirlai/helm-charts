@@ -54,6 +54,11 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 {{- end }}
 
+{{/* Name label of the hook job pods (set-up job, MCP token job). */}}
+{{- define "swirl.jobName" -}}
+{{- printf "%s-job" (include "swirl.name" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
 #### Django secret key
 {{/*
 "true" when the chart keeps a generated SECRET_KEY for this release: the
