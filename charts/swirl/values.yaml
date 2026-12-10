@@ -112,6 +112,14 @@ swirl:
     repository: swirlai/release-swirl-search-enterprise
     tag: latest
 
+  # Where the SWIRL pod keeps /app/logs. true (the default, as before): a
+  # directory on the node, /var/log/<name>-logs, which a log agent on the node
+  # can read. false: a volume that lives and ends with the pod; use this
+  # where host paths are not allowed (Pod Security "baseline" and stricter).
+  # The pod's console output is in "kubectl logs" either way.
+  logs:
+    hostPath: true
+
   # Lease processor configuration
   leaseprocessor:
     enabled: false
