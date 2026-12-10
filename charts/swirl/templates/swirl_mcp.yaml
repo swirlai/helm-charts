@@ -38,8 +38,17 @@ spec:
         app.kubernetes.io/instance: {{ .Release.Name }}
     spec:
       {{- include "swirl.imagePullSecrets" (dict "context" .) }}
+      automountServiceAccountToken: {{ .Values.mcp.automountServiceAccountToken | default false }}
+      {{- with .Values.mcp.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: mcp
+          {{- with .Values.mcp.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           image: "{{ .Values.swirl.image.repository }}:{{ .Values.swirl.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ default "IfNotPresent" .Values.swirl.image.pullPolicy | quote }}
           command: ["python", "-m", "swirl_mcp", "--transport", "http", "--host", "0.0.0.0", "--port", {{ .Values.mcp.port | quote }}]

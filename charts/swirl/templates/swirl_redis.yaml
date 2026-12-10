@@ -19,8 +19,17 @@ spec:
         app.kubernetes.io/name: redis-cache
         app.kubernetes.io/instance: {{ .Release.Name }}
     spec:
+      automountServiceAccountToken: {{ .Values.redisCache.automountServiceAccountToken | default false }}
+      {{- with .Values.redisCache.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: redis-cache
+          {{- with .Values.redisCache.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           image: "{{ .Values.redisCache.image.repository }}:{{ .Values.redisCache.image.tag }}"
           imagePullPolicy: {{ .Values.redisCache.image.pullPolicy }}
           ports:
@@ -67,8 +76,17 @@ spec:
         app.kubernetes.io/name: redis-broker
         app.kubernetes.io/instance: {{ .Release.Name }}
     spec:
+      automountServiceAccountToken: {{ .Values.redisBroker.automountServiceAccountToken | default false }}
+      {{- with .Values.redisBroker.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: redis-broker
+          {{- with .Values.redisBroker.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           image: "{{ .Values.redisBroker.image.repository }}:{{ .Values.redisBroker.image.tag }}"
           imagePullPolicy: {{ .Values.redisBroker.image.pullPolicy }}
           ports:

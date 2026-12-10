@@ -46,8 +46,19 @@ spec:
       - name: {{ printf "%s-%s" (include "swirl.name" $) "celery-worker-startup" | quote }}
         configMap:
           name: {{ printf "%s-%s" (include "swirl.name" $) "celery-worker-startup" | quote }}
+      {{- if eq (toString $.Values.swirl.serviceAccount.automountToken) "false" }}
+      automountServiceAccountToken: false
+      {{- end }}
+      {{- with $.Values.celeryWorker.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: "celery-worker-{{ $name }}"
+          {{- with $.Values.celeryWorker.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           image: "{{ $.Values.swirl.image.repository }}:{{ $.Values.swirl.image.tag | default "main" }}"
           imagePullPolicy: {{ default "Always" $.Values.swirl.image.pullPolicy | quote }}
           command: 

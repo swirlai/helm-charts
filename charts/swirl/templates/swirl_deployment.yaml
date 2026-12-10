@@ -65,6 +65,9 @@ spec:
       {{- if .Values.swirl.serviceAccount.create }}
       serviceAccountName: {{- include "swirl.serviceAccountName" $ }}
       {{- end }}
+      {{- if eq (toString .Values.swirl.serviceAccount.automountToken) "false" }}
+      automountServiceAccountToken: false
+      {{- end }}
       securityContext:
         {{- toYaml .Values.swirl.podSecurityContext | nindent 8 }}
       {{- if .Values.swirl.initContainer.enabled }}

@@ -18,8 +18,17 @@ spec:
         app.kubernetes.io/name: "tika"
         app.kubernetes.io/instance: {{ .Release.Name }}
     spec:
+      automountServiceAccountToken: {{ .Values.tika.automountServiceAccountToken | default false }}
+      {{- with .Values.tika.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: tika
+          {{- with .Values.tika.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           image: "{{ default "swirlai/swirl-integrations" .Values.tika.image.repository }}:{{ .Values.tika.image.tag | default "swirl-tika" }}"
           imagePullPolicy: {{ default "Always" .Values.tika.image.pullPolicy | quote }}
           ports:

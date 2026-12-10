@@ -194,6 +194,10 @@ swirl:
     annotations: {}
     create: false
     name: ''
+    # Mount the service account token in the SWIRL and Celery worker pods.
+    # SWIRL does not call the Kubernetes API; set to false unless something
+    # you add to the pods needs the token.
+    automountToken: true
 
   # Storage Class configurations for persistent storage
   storageClass:
@@ -263,6 +267,11 @@ swirl:
 redisCache:
   enabled: true
   replicaCount: 1
+  # Security context of the pod and of its container
+  podSecurityContext: {}
+  securityContext: {}
+  # The pod does not call the Kubernetes API, so it gets no service account token
+  automountServiceAccountToken: false
   image:
     pullPolicy: Always
     repository: swirlai/release-redis-enterprise
@@ -275,6 +284,11 @@ redisCache:
 redisBroker:
   enabled: true
   replicaCount: 1
+  # Security context of the pod and of its container
+  podSecurityContext: {}
+  securityContext: {}
+  # The pod does not call the Kubernetes API, so it gets no service account token
+  automountServiceAccountToken: false
   image:
     pullPolicy: Always
     repository: swirlai/release-redis-enterprise
@@ -294,6 +308,11 @@ redisBroker:
 tika:
   enabled: true
   replicaCount: 1
+  # Security context of the pod and of its container
+  podSecurityContext: {}
+  securityContext: {}
+  # The pod does not call the Kubernetes API, so it gets no service account token
+  automountServiceAccountToken: false
   image:
     pullPolicy: Always
     repository: swirlai/release-tika-enterprise
@@ -309,6 +328,11 @@ tika:
 mcp:
   enabled: false
   replicaCount: 1
+  # Security context of the pod and of its container
+  podSecurityContext: {}
+  securityContext: {}
+  # The pod does not call the Kubernetes API, so it gets no service account token
+  automountServiceAccountToken: false
   port: 8675
   # SWIRL base URL the MCP server calls. Empty = the in-cluster SWIRL service.
   baseUrl: ""
@@ -374,6 +398,11 @@ topicTextMatcher:
       THREAD_COUNT: "2"      # Number of threads per worker
       WORKER_TIMEOUT: "240"  # Worker timeout in seconds
   replicaCount: 1
+  # Security context of the pod and of its container
+  podSecurityContext: {}
+  securityContext: {}
+  # The pod does not call the Kubernetes API, so it gets no service account token
+  automountServiceAccountToken: false
   image:
     pullPolicy: Always
     repository: swirlai/release-topic-text-matcher-enterprise
@@ -578,6 +607,10 @@ celeryWorker:
 
   # Pod annotations
   podAnnotations:
+
+  # Security context of the worker pods and of their container
+  podSecurityContext: {}
+  securityContext: {}
 
   # Override for service for celery worker container start/loading script configuration
   configMap:
