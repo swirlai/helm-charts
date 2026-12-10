@@ -1,8 +1,8 @@
 {{- if .Values.mcp.enabled -}}
 {{- $type := default "ClusterIP" .Values.mcp.service.type }}
 {{- $mode := default "static" .Values.mcp.auth.mode }}
-{{- if and (eq $type "LoadBalancer") (ne $mode "oidc") }}
-{{- fail "mcp.service.type=LoadBalancer requires mcp.auth.mode=oidc. In static mode the MCP server has no inbound authentication: every caller acts as the token's user, so it must not be reachable from outside the cluster." }}
+{{- if and (ne $type "ClusterIP") (ne $mode "oidc") }}
+{{- fail (printf "mcp.service.type=%s requires mcp.auth.mode=oidc. In static mode the MCP server has no inbound authentication: every caller acts as the token's user, so the service must be ClusterIP and stay inside the cluster." $type) }}
 {{- end }}
 apiVersion: v1
 kind: Service

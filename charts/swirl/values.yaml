@@ -323,7 +323,9 @@ mcp:
     # static mode: key in swirl.secret.envSecrets that holds the token value.
     # The value must be at most 40 characters (for example: openssl rand -hex 20).
     tokenSecretKey: SWIRL_MCP_TOKEN
-    # static mode: the SWIRL user the token is provisioned for.
+    # static mode: the SWIRL user the token is provisioned for. Every MCP
+    # caller acts as this user, so a user with only the access the callers
+    # need is a better choice than admin.
     tokenUser: admin
     oidc:
       issuer: ""
@@ -336,7 +338,8 @@ mcp:
   tokenJob:
     enabled: true
   service:
-    # ClusterIP (default) or LoadBalancer. LoadBalancer requires auth.mode=oidc.
+    # ClusterIP (default) or LoadBalancer. Anything but ClusterIP requires
+    # auth.mode=oidc.
     type: ClusterIP
     # Azure Load Balancer configuration, used when type is LoadBalancer
     loadBalancer:
