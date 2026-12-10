@@ -41,7 +41,9 @@ spec:
         - name: wait-for-swirl
           securityContext:
             {{- toYaml .Values.swirl.securityContext | nindent 12 }}
-          image: curlimages/curl:latest
+          # The SWIRL image has curl, so the wait needs no other image.
+          image: "{{ .Values.swirl.image.repository }}:{{ .Values.swirl.image.tag | default "main" }}"
+          imagePullPolicy: {{ default "IfNotPresent" .Values.swirl.image.pullPolicy | quote }}
           command:
             - /bin/sh
             - -c
