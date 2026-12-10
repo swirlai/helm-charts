@@ -176,43 +176,36 @@ kubectl create secret docker-registry docker-secret \
 **Note:** 
 
 ### 3. Create values.yaml to override default values for your environment
+
+Values under `swirl.secret.envSecrets` are stored in a Kubernetes Secret. Values under `swirl.configMap.envConfig` are stored in a ConfigMap, in plain text: put passwords, keys and the license under `envSecrets`, never under `envConfig`.
+
 ```yaml
 swirl:
   secret:
     envSecrets:
-      # Admin user credentials for one time   
-      ADMIN_PASSWORD: ""
-      SWIRL_LICENSE: "<json text for Swirl enterprise license"
-      # Optional: AI/LLM API Keys
-      # OPENAI_API_KEY: ""
-      # AZURE_OPENAI_API_KEY: ""
-      # Optional: Authentication
-      # GOOGLE_AUTH_CLIENT_ID: ""
-      # MS_AUTH_CLIENT_ID: ""
-      # MS_TENANT_ID: ""
-  config:
+      SWIRL_LICENSE: "<json text of the SWIRL Enterprise license>"
+      # Password of the admin user, used once by the set-up job
+      ADMIN_PASSWORD: "<admin-password>"
+      SQL_PASSWORD: "<database-password>"
+      # Optional: AI/LLM API keys
+      # OPENAI_API_KEY: "<api-key>"
+      # AZURE_OPENAI_API_KEY: "<api-key>"
+      # Optional: sign-in with Microsoft
+      # MICROSOFT_CLIENT_SECRET: "<client-secret>"
+  configMap:
     envConfig:
-      # Application Configuration
-      # Database Configuration
+      # Database
       SQL_HOST: "your-postgres-server.postgres.database.azure.com"
       SQL_PORT: "5432"
       SQL_DATABASE: "swirl"
       SQL_USER: "swirluser"
-      SQL_PASSWORD: "your-secure-password"
-      
-      # Admin Credentials
-      ADMIN_PASSWORD: "your-admin-password"
-      
-      
-      # Optional: AI/LLM API Keys
-      # OPENAI_API_KEY: "sk-..."
-      # AZURE_OPENAI_API_KEY: "..."
-      
-      # Optional: Authentication
-      # GOOGLE_AUTH_CLIENT_ID: "..."
-      # MS_AUTH_CLIENT_ID: "..."
-      # MS_TENANT_ID: "..."
+      # Optional: sign-in
+      # GOOGLE_AUTH_CLIENT_ID: "<client-id>"
+      # MS_AUTH_CLIENT_ID: "<client-id>"
+      # MS_TENANT_ID: "<tenant-id>"
 ```
+
+Setting any key under `swirl.configMap.envConfig` replaces nothing else: Helm merges your keys with the chart's defaults.
 
 
 # Examples
@@ -333,6 +326,33 @@ mcp:
       azureResourceGroup: "my-resource-group"
       azurePublicIPName: "swirl-mcp-public-ip"
 ```
+
+## Security settings
+
+| Setting | Default | What it does |
+|---|---|---|
+| `networkPolicy.enabled` | `true` | Only the SWIRL pods of the release can connect to Redis, Tika and the topic text matcher. Needs a network plugin that enforces NetworkPolicy; other clusters ignore it. Add other callers with `networkPolicy.extraFrom`. |
+| `<component>.podSecurityContext`, `<component>.securityContext` | empty | Security context of the pod and of its container, for `swirl`, `celeryWorker`, `redisCache`, `redisBroker`, `tika`, `topicTextMatcher` and `mcp`. |
+| `<component>.automountServiceAccountToken` | `false` | For `redisCache`, `redisBroker`, `tika`, `topicTextMatcher` and `mcp`: no service account token in the pod. |
+| `swirl.serviceAccount.automountToken` | `true` | Service account token in the SWIRL and Celery worker pods. SWIRL does not call the Kubernetes API, so `false` is safe unless something you add to the pods needs the token. |
+| `swirl.logs.hostPath` | `true` | `true` keeps `/app/logs` of the SWIRL pod in `/var/log/<name>-logs` on the node. `false` keeps it in the pod, for namespaces that do not allow host paths. |
+| `mcp.auth.tokenUser` | `admin` | Static mode: the SWIRL user every MCP caller acts as. Prefer a user with only the access the callers need. |
+
+Other points:
+
+- **Pin the images.** The image tags default to `latest`. Set `swirl.image.tag` and the tags of the other images to the release you have tested, so that a pod restart cannot bring in a different version.
+- **Behind an ingress or load balancer**, set `SWIRL_TRUSTED_PROXY_COUNT` in `swirl.configMap.envConfig` to the number of proxies in front of SWIRL that add the client address to `X-Forwarded-For` (SWIRL 5.1 and later). With the default of `0` SWIRL takes the proxy's address for the client's, and the sign-in lockout and rate limits treat all users as one.
+- **The MCP service in static mode** has no inbound authentication, so the chart accepts only `ClusterIP` for it. Any pod that can reach the service acts as the token's user.
+
+### Upgrading to 0.5.0
+
+Chart 0.5.0 changes what an upgrade does in three places:
+
+- **Network policies are created** for Redis, Tika and the topic text matcher. They match the SWIRL pods by labels those pods already have, so nothing needs a restart. If something of your own connects to these services (a Redis metrics exporter, for example), add it to `networkPolicy.extraFrom` or set `networkPolicy.enabled: false`.
+- **Redis, Tika, the topic text matcher and MCP pods no longer get a service account token.** They restart once for this. Set `<component>.automountServiceAccountToken: true` to keep the token.
+- **`mcp.service.type: NodePort` is refused in static mode**, as `LoadBalancer` already was. Use `ClusterIP`, or `mcp.auth.mode: oidc`.
+
+The hook jobs now wait for SWIRL with the SWIRL image and no longer pull `curlimages/curl`. `swirl.serviceAccount.create: true` now works: the account is named after the deployment (or `swirl.serviceAccount.name`) and the SWIRL and Celery worker pods use it. Everything else keeps its previous behaviour until you change a value.
 
 ### Upgrading to 0.4.0
 
