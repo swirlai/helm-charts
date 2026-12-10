@@ -1,0 +1,63 @@
+{{- /*
+Redis, Tika and the topic text matcher serve SWIRL and nothing else, and none
+of them asks its callers to sign in. These policies let only the SWIRL pods of
+this release connect to them. Clients are matched on labels the pods already
+carry, so an upgrade does not have to restart anything for the policies to
+fit. A cluster whose network plugin does not enforce NetworkPolicy ignores
+them.
+*/ -}}
+{{- if .Values.networkPolicy.enabled }}
+{{- $ns := default (include "swirl.name" $) .Values.namespace }}
+{{- $clients := list (include "swirl.name" $) (include "swirl.jobName" $) }}
+{{- range $name, $cfg := .Values.celeryWorker.queues }}
+{{- $clients = append $clients (printf "celery-worker-%s" $name) }}
+{{- end }}
+{{- $stores := list }}
+{{- if .Values.redisCache.enabled }}
+{{- $stores = append $stores (dict "name" "redis-cache" "port" .Values.redisCache.port) }}
+{{- end }}
+{{- if .Values.redisBroker.enabled }}
+{{- $stores = append $stores (dict "name" "redis-broker" "port" .Values.redisBroker.port) }}
+{{- end }}
+{{- if .Values.tika.enabled }}
+{{- $stores = append $stores (dict "name" "tika" "port" (default 9998 .Values.tika.port)) }}
+{{- end }}
+{{- if .Values.topicTextMatcher.enabled }}
+{{- $stores = append $stores (dict "name" "topic-text-matcher" "port" (default 7029 .Values.topicTextMatcher.port)) }}
+{{- end }}
+{{- range $stores }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ printf "%s-clients" .name | quote }}
+  namespace: {{ $ns | quote }}
+  labels:
+    {{- include "common.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .name | quote }}
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ $.Release.Name }}
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values:
+                {{- range $clients }}
+                  - {{ . | quote }}
+                {{- end }}
+        {{- with $.Values.networkPolicy.extraFrom }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ .port }}
+{{- end }}
+{{- end }}

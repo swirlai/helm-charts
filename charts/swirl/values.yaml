@@ -18,6 +18,23 @@ defaultDockerRegistry:
   password:
 
 # ==============================================================================
+# Network policy
+# ==============================================================================
+# Redis, Tika and the topic text matcher serve SWIRL only and do not ask their
+# callers to sign in. With this on, only the SWIRL pods of this release can
+# connect to them. It takes effect where the cluster's network plugin enforces
+# NetworkPolicy and is ignored elsewhere. It does not restrict the SWIRL
+# service or the MCP service.
+networkPolicy:
+  enabled: true
+  # More callers to let in, as NetworkPolicy "from" entries, for example a
+  # Redis metrics exporter:
+  #   - namespaceSelector:
+  #       matchLabels:
+  #         kubernetes.io/metadata.name: monitoring
+  extraFrom: []
+
+# ==============================================================================
 # Swirl Application Configuration
 # ==============================================================================
 swirl:

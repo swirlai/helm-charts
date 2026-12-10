@@ -15,6 +15,8 @@ spec:
       name: {{ printf "%s-%s" (include "swirl.name" .) "post-deploy-job" | quote }}
       labels:
         sidecar.istio.io/inject: "false"
+        app.kubernetes.io/name: {{ include "swirl.jobName" . }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
         {{- include "common.labels" . | nindent 8 }}
     spec:
       restartPolicy: Never
