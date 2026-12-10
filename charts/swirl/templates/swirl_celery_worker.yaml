@@ -46,6 +46,9 @@ spec:
       - name: {{ printf "%s-%s" (include "swirl.name" $) "celery-worker-startup" | quote }}
         configMap:
           name: {{ printf "%s-%s" (include "swirl.name" $) "celery-worker-startup" | quote }}
+      {{- if $.Values.swirl.serviceAccount.create }}
+      serviceAccountName: {{ include "swirl.serviceAccountName" $ }}
+      {{- end }}
       {{- if eq (toString $.Values.swirl.serviceAccount.automountToken) "false" }}
       automountServiceAccountToken: false
       {{- end }}
