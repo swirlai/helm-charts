@@ -185,12 +185,18 @@ jobs:
       - name: Install and check who reaches Redis
         run: |
           set -euo pipefail
+          # The other pods never start, but they are scheduled and would reserve
+          # every CPU of the runner: the Celery workers are left out and the
+          # rest ask for next to nothing, so that Redis fits.
           REDIS="--set redisCache.image.repository=redis --set redisCache.image.tag=7 --set redisBroker.image.repository=redis --set redisBroker.image.tag=7"
+          REDIS="$REDIS --set celeryWorker.enabled=false --set swirl.resources.requests.cpu=50m --set swirl.resources.requests.memory=64Mi"
+          REDIS="$REDIS --set topicTextMatcher.resources.requests.cpu=50m --set topicTextMatcher.resources.requests.memory=64Mi"
           kubectl create namespace swirl
           kubectl create namespace other
           # No hooks and no waiting: the SWIRL images are private and never start here.
           helm install swirl charts/swirl --no-hooks $REDIS
-          kubectl -n swirl rollout status deploy/redis-cache deploy/redis-broker --timeout=240s
+          kubectl -n swirl rollout status deploy/redis-cache deploy/redis-broker --timeout=240s \
+            || { kubectl -n swirl get pods; kubectl -n swirl describe pods -l app.kubernetes.io/name=redis-broker | tail -20; exit 1; }
           [ "$(kubectl -n swirl get networkpolicy -o name | wc -l)" -eq 4 ] || { echo "expected 4 network policies"; exit 1; }
 
           N=0
