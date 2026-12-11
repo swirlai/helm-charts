@@ -1,6 +1,7 @@
 {{- /*
-Redis, Tika and the topic text matcher serve SWIRL and nothing else, and none
-of them asks its callers to sign in. These policies let only the SWIRL pods of
+Redis, Tika, the topic text matcher, Qdrant, the object storage and Ollama
+serve SWIRL and nothing else, and only the object storage asks its callers
+for a key. These policies let only the SWIRL pods of
 this release connect to them. Clients are matched on labels the pods already
 carry, so an upgrade does not have to restart anything for the policies to
 fit. A cluster whose network plugin does not enforce NetworkPolicy ignores
@@ -24,6 +25,15 @@ them.
 {{- end }}
 {{- if .Values.topicTextMatcher.enabled }}
 {{- $stores = append $stores (dict "name" "topic-text-matcher" "port" (default 7029 .Values.topicTextMatcher.port)) }}
+{{- end }}
+{{- if .Values.qdrant.enabled }}
+{{- $stores = append $stores (dict "name" "qdrant" "port" .Values.qdrant.port) }}
+{{- end }}
+{{- if .Values.storage.enabled }}
+{{- $stores = append $stores (dict "name" "seaweedfs" "port" .Values.storage.port) }}
+{{- end }}
+{{- if .Values.ollama.enabled }}
+{{- $stores = append $stores (dict "name" "ollama" "port" .Values.ollama.port) }}
 {{- end }}
 {{- range $stores }}
 ---

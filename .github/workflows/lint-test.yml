@@ -198,14 +198,15 @@ jobs:
           # rest ask for next to nothing, so that Redis fits.
           REDIS="--set redisCache.image.repository=redis --set redisCache.image.tag=7 --set redisBroker.image.repository=redis --set redisBroker.image.tag=7"
           REDIS="$REDIS --set celeryWorker.enabled=false --set swirl.resources.requests.cpu=50m --set swirl.resources.requests.memory=64Mi"
-          REDIS="$REDIS --set topicTextMatcher.resources.requests.cpu=50m --set topicTextMatcher.resources.requests.memory=64Mi"
+          # Qdrant, the object storage and Ollama have their own job below.
+          REDIS="$REDIS --set qdrant.enabled=false --set storage.enabled=false --set ollama.enabled=false"
           kubectl create namespace swirl
           kubectl create namespace other
           # No hooks and no waiting: the SWIRL images are private and never start here.
           helm install swirl charts/swirl --no-hooks $REDIS
           kubectl -n swirl rollout status deploy/redis-cache deploy/redis-broker --timeout=240s \
             || { kubectl -n swirl get pods; kubectl -n swirl describe pods -l app.kubernetes.io/name=redis-broker | tail -20; exit 1; }
-          [ "$(kubectl -n swirl get networkpolicy -o name | wc -l)" -eq 4 ] || { echo "expected 4 network policies"; exit 1; }
+          [ "$(kubectl -n swirl get networkpolicy -o name | wc -l)" -eq 3 ] || { echo "expected 3 network policies"; exit 1; }
 
           N=0
           # connects <namespace> <labels> <service>: one attempt from a pod with these labels
@@ -243,3 +244,130 @@ jobs:
           reaches swirl "app=something-else" redis-cache
           reaches other "$SWIRL" redis-broker
           echo "all checks passed"
+
+  # DS-5795: SWIRL 5 needs Qdrant and an S3 store. Both images are public, so
+  # they really run here, on a throwaway kind cluster: SWIRL's pods must reach
+  # them and nothing else may, the object storage must refuse any key but the
+  # generated pair, and keys and data must outlive an upgrade and a restart.
+  # Redis runs from the public image. The SWIRL image is private and never
+  # starts. Ollama's image is public but about 9 GB, too large to pull here,
+  # so its pod is left to wait.
+  data-services:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e  # v5.1.0
+        with:
+          version: v3.22.2
+
+      - name: Create kind cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376  # v1.15.2
+
+      - name: Install and check Qdrant and the object storage
+        run: |
+          set -euo pipefail
+          SET="--set redisCache.image.repository=redis --set redisCache.image.tag=7 --set redisBroker.image.repository=redis --set redisBroker.image.tag=7"
+          SET="$SET --set celeryWorker.enabled=false --set swirl.resources.requests.cpu=50m --set swirl.resources.requests.memory=64Mi"
+          SET="$SET --set ollama.resources.requests.cpu=50m --set ollama.resources.requests.memory=64Mi"
+          SET="$SET --set qdrant.persistence.size=1Gi --set storage.persistence.size=1Gi"
+          kubectl create namespace swirl
+          kubectl create namespace other
+          helm install swirl charts/swirl --no-hooks $SET
+          kubectl -n swirl rollout status statefulset/qdrant statefulset/seaweedfs --timeout=300s \
+            || { kubectl -n swirl get pods,pvc; kubectl -n swirl describe pod qdrant-0 seaweedfs-0 | tail -40; kubectl -n swirl logs seaweedfs-0 --tail=30 || true; exit 1; }
+          [ "$(kubectl -n swirl get networkpolicy -o name | wc -l)" -eq 6 ] || { echo "expected 6 network policies"; exit 1; }
+
+          echo "--- SWIRL is told where the services are"
+          cfg() { kubectl -n swirl get configmap swirl-env-config -o "jsonpath={.data.$1}"; }
+          [ "$(cfg SWIRL_QDRANT_MODE)" = "external" ] && [ "$(cfg SWIRL_QDRANT_URL)" = "http://qdrant:6333" ]
+          [ "$(cfg SWIRL_STORAGE_MODE)" = "external" ] && [ "$(cfg SWIRL_STORAGE_ENDPOINT)" = "http://seaweedfs:8333" ]
+          [ "$(cfg SWIRL_OLLAMA_URL)" = "http://ollama:11434" ]
+          kubectl -n swirl get deploy swirl -o yaml | grep -q 'name: swirl-storage-keys'
+
+          key() { kubectl -n swirl get secret swirl-storage-keys -o "jsonpath={.data.$1}" | base64 -d; }
+          ACCESS="$(key SWIRL_STORAGE_ACCESS_KEY)"; SECRET="$(key SWIRL_STORAGE_SECRET_KEY)"
+          [ "${#ACCESS}" -eq 20 ] && [ "${#SECRET}" -eq 40 ] || { echo "generated keys have the wrong length"; exit 1; }
+
+          SWIRL="app.kubernetes.io/name=swirl,app.kubernetes.io/instance=swirl"
+          WORKER="app.kubernetes.io/name=celery-worker-corpus,app.kubernetes.io/instance=swirl"
+          N=0
+          # run <namespace> <labels> <image> <access key> <secret key> <command>: one short-lived pod
+          run() {
+            N=$((N+1))
+            kubectl -n "$1" run "caller-$N" --quiet --rm --attach --restart=Never --image="$3" --labels="$2" \
+              --env="AWS_ACCESS_KEY_ID=$4" --env="AWS_SECRET_ACCESS_KEY=$5" --env="AWS_DEFAULT_REGION=us-east-1" \
+              --command -- sh -c "$6"
+          }
+          must() { for _ in 1 2 3 4 5; do run "$@" && return 0; sleep 4; done; echo "::error::failed: $6 (labels [$2], namespace $1)"; exit 1; }
+          mustnot() { for _ in 1 2 3; do run "$@" >/dev/null 2>&1 || return 0; sleep 4; done; echo "::error::should have failed: $6 (labels [$2], namespace $1)"; exit 1; }
+          BOX=busybox:1.37
+          AWS=amazon/aws-cli:2.33.2
+          S3="aws --endpoint-url http://seaweedfs.swirl.svc.cluster.local:8333 --cli-connect-timeout 5 --cli-read-timeout 15"
+          QDRANT="wget -q -T 5 -O - http://qdrant.swirl.svc.cluster.local:6333/collections"
+
+          echo "--- Qdrant: SWIRL pods reach it, others do not"
+          must    swirl "$SWIRL"  $BOX x x "$QDRANT" | grep -q '"status":"ok"'
+          must    swirl "$WORKER" $BOX x x "$QDRANT" >/dev/null
+          mustnot swirl "app=something-else" $BOX x x "$QDRANT"
+          mustnot other "$SWIRL"  $BOX x x "$QDRANT"
+
+          echo "--- object storage: the generated keys work, from a SWIRL pod"
+          must swirl "$SWIRL" $AWS "$ACCESS" "$SECRET" "$S3 s3 mb s3://swirl-cache-bodies && echo kept-document | $S3 s3 cp - s3://swirl-cache-bodies/a"
+          must swirl "$WORKER" $AWS "$ACCESS" "$SECRET" "$S3 s3 cp s3://swirl-cache-bodies/a -" | grep -q kept-document
+
+          echo "--- object storage: other keys, no keys and other pods are refused"
+          mustnot swirl "$SWIRL" $AWS "$ACCESS" "not-the-secret" "$S3 s3 ls s3://swirl-cache-bodies"
+          mustnot swirl "$SWIRL" $AWS swirl swirl-internal-storage "$S3 s3 ls s3://swirl-cache-bodies"
+          mustnot swirl "$SWIRL" $BOX x x "wget -q -T 5 -O - http://seaweedfs.swirl.svc.cluster.local:8333/swirl-cache-bodies/a"
+          mustnot swirl "app=something-else" $AWS "$ACCESS" "$SECRET" "$S3 s3 ls s3://swirl-cache-bodies"
+          mustnot other "$SWIRL" $AWS "$ACCESS" "$SECRET" "$S3 s3 ls s3://swirl-cache-bodies"
+
+          echo "--- upgrade: keys kept, SeaweedFS not restarted, document still there"
+          before="$(kubectl -n swirl get pod seaweedfs-0 -o jsonpath='{.metadata.uid}')"
+          helm upgrade swirl charts/swirl --no-hooks $SET
+          helm upgrade swirl charts/swirl --no-hooks $SET --set swirl.replicaCount=2
+          [ "$(key SWIRL_STORAGE_ACCESS_KEY)" = "$ACCESS" ] && [ "$(key SWIRL_STORAGE_SECRET_KEY)" = "$SECRET" ] || { echo "keys changed on upgrade"; exit 1; }
+          kubectl -n swirl rollout status statefulset/seaweedfs --timeout=120s
+          [ "$(kubectl -n swirl get pod seaweedfs-0 -o jsonpath='{.metadata.uid}')" = "$before" ] || { echo "SeaweedFS was restarted by an upgrade that changed nothing for it"; exit 1; }
+
+          echo "--- restart: the document is on the volume"
+          kubectl -n swirl delete pod seaweedfs-0 --wait=true
+          kubectl -n swirl rollout status statefulset/seaweedfs --timeout=300s
+          must swirl "$SWIRL" $AWS "$ACCESS" "$SECRET" "$S3 s3 cp s3://swirl-cache-bodies/a -" | grep -q kept-document
+
+          echo "--- uninstall keeps the keys and the volumes; a re-install takes them up"
+          helm uninstall swirl --no-hooks
+          [ "$(key SWIRL_STORAGE_ACCESS_KEY)" = "$ACCESS" ] || { echo "keys were removed on uninstall"; exit 1; }
+          kubectl -n swirl get pvc data-seaweedfs-0 data-qdrant-0 >/dev/null
+          helm install swirl charts/swirl --no-hooks $SET
+          [ "$(key SWIRL_STORAGE_ACCESS_KEY)" = "$ACCESS" ] || { echo "keys changed on re-install"; exit 1; }
+          kubectl -n swirl rollout status statefulset/seaweedfs --timeout=300s
+          must swirl "$SWIRL" $AWS "$ACCESS" "$SECRET" "$S3 s3 cp s3://swirl-cache-bodies/a -" | grep -q kept-document
+          helm uninstall swirl --no-hooks
+          kubectl -n swirl delete secret swirl-storage-keys
+          kubectl -n swirl delete pvc data-seaweedfs-0 data-qdrant-0
+
+          echo "--- supplied keys: nothing is generated, SeaweedFS takes the supplied pair"
+          helm install swirl charts/swirl --no-hooks $SET \
+            --set swirl.secret.envSecrets.SWIRL_STORAGE_ACCESS_KEY=suppliedaccesskey --set swirl.secret.envSecrets.SWIRL_STORAGE_SECRET_KEY=suppliedsecretkey
+          if kubectl -n swirl get secret swirl-storage-keys >/dev/null 2>&1; then echo "keys were generated beside the supplied ones"; exit 1; fi
+          kubectl -n swirl rollout status statefulset/seaweedfs --timeout=300s
+          must    swirl "$SWIRL" $AWS suppliedaccesskey suppliedsecretkey "$S3 s3 mb s3://swirl-cache-bodies"
+          mustnot swirl "$SWIRL" $AWS "$ACCESS" "$SECRET" "$S3 s3 ls s3://swirl-cache-bodies"
+          helm uninstall swirl --no-hooks
+
+          echo "--- services of your own: nothing is deployed, SWIRL is pointed at them"
+          helm install swirl charts/swirl --no-hooks $SET --set qdrant.enabled=false --set qdrant.externalUrl=https://qdrant.example.test:6333 \
+            --set storage.enabled=false --set storage.externalEndpoint=https://s3.example.test --set ollama.enabled=false
+          [ "$(cfg SWIRL_QDRANT_URL)" = "https://qdrant.example.test:6333" ] && [ "$(cfg SWIRL_STORAGE_ENDPOINT)" = "https://s3.example.test" ] && [ -z "$(cfg SWIRL_OLLAMA_URL)" ]
+          [ "$(kubectl -n swirl get statefulset -o name | wc -l)" -eq 0 ] || { echo "a data service was deployed although disabled"; exit 1; }
+          if kubectl -n swirl get secret swirl-storage-keys >/dev/null 2>&1; then echo "keys were generated for an outside store"; exit 1; fi
+          echo "all checks passed"
+

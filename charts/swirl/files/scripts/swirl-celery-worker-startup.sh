@@ -22,6 +22,12 @@ for q in $raw; do
     maintenance)
       workers+=("celery-maintenance-worker")
       ;;
+    corpus)
+      workers+=("celery-corpus-worker")
+      ;;
+    search_orchestrator)
+      workers+=("celery-search-orchestrator-worker")
+      ;;
     "" )
       ;;
     * )
@@ -33,7 +39,7 @@ done
 
 if [ "${#workers[@]}" -eq 0 ]; then
   echo "ERROR: CELERY_QUEUES is empty or contained no valid values."
-  echo "Valid values: search, page_fetch, interactive, maintenance"
+  echo "Valid values: search, page_fetch, interactive, maintenance, corpus, search_orchestrator"
   exit 1
 fi
 

@@ -76,3 +76,39 @@ true
 {{- printf "%s-%s" (include "swirl.name" .) "django-secret-key" -}}
 {{- end }}
 
+
+#### SWIRL 5 data services: Qdrant, object storage, Ollama
+{{/*
+"true" when the chart keeps generated S3 keys for the bundled object storage:
+the storage is enabled and the operator has not supplied both keys in
+swirl.secret.envSecrets. Empty otherwise.
+*/}}
+{{- define "swirl.storageKeys.generated" -}}
+{{- $envSecrets := default dict .Values.swirl.secret.envSecrets -}}
+{{- if and .Values.storage.enabled (not (and (hasKey $envSecrets "SWIRL_STORAGE_ACCESS_KEY") (hasKey $envSecrets "SWIRL_STORAGE_SECRET_KEY"))) -}}
+true
+{{- end -}}
+{{- end }}
+
+{{- define "swirl.storageKeys.name" -}}
+{{- printf "%s-%s" (include "swirl.name" .) "storage-keys" -}}
+{{- end }}
+
+{{- define "swirl.storageConfig.name" -}}
+{{- printf "%s-%s" (include "swirl.name" .) "storage-s3-config" -}}
+{{- end }}
+
+{{/*
+envFrom entries every SWIRL pod needs besides the config map and the
+env-secrets Secret: the generated SECRET_KEY and the generated storage keys.
+*/}}
+{{- define "swirl.generatedEnvFrom" -}}
+{{- if include "swirl.generatedSecretKey.enabled" . }}
+- secretRef:
+    name: {{ include "swirl.generatedSecretKey.name" . | quote }}
+{{- end }}
+{{- if include "swirl.storageKeys.generated" . }}
+- secretRef:
+    name: {{ include "swirl.storageKeys.name" . | quote }}
+{{- end }}
+{{- end }}

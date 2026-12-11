@@ -11,7 +11,8 @@ Swirl is an AI-powered search and retrieval augmented generation (RAG) platform 
 - Celery workers for async task processing
 - Redis for caching and message brokering
 - Apache Tika for document processing
-- Topic Text Matcher for semantic search
+- Qdrant, S3 object storage (SeaweedFS) and Ollama, which SWIRL 5 needs
+- Topic Text Matcher, for SWIRL 4 images only (off by default)
 - MCP (Model Context Protocol) server, built into SWIRL 5
 - Horizontal Pod Autoscaling (HPA)
 - Azure-native persistent storage
@@ -331,7 +332,7 @@ mcp:
 
 | Setting | Default | What it does |
 |---|---|---|
-| `networkPolicy.enabled` | `true` | Only the SWIRL pods of the release can connect to Redis, Tika and the topic text matcher. Needs a network plugin that enforces NetworkPolicy; other clusters ignore it. Add other callers with `networkPolicy.extraFrom`. |
+| `networkPolicy.enabled` | `true` | Only the SWIRL pods of the release can connect to Redis, Tika, Qdrant, the object storage, Ollama and the topic text matcher. Needs a network plugin that enforces NetworkPolicy; other clusters ignore it. Add other callers with `networkPolicy.extraFrom`. |
 | `<component>.podSecurityContext`, `<component>.securityContext` | empty | Security context of the pod and of its container, for `swirl`, `celeryWorker`, `redisCache`, `redisBroker`, `tika`, `topicTextMatcher` and `mcp`. |
 | `<component>.automountServiceAccountToken` | `false` | For `redisCache`, `redisBroker`, `tika`, `topicTextMatcher` and `mcp`: no service account token in the pod. |
 | `swirl.serviceAccount.automountToken` | `true` | Service account token in the SWIRL and Celery worker pods. SWIRL does not call the Kubernetes API, so `false` is safe unless something you add to the pods needs the token. |
@@ -343,6 +344,27 @@ Other points:
 - **Pin the images.** The image tags default to `latest`. Set `swirl.image.tag` and the tags of the other images to the release you have tested, so that a pod restart cannot bring in a different version.
 - **Behind an ingress or load balancer**, set `SWIRL_TRUSTED_PROXY_COUNT` in `swirl.configMap.envConfig` to the number of proxies in front of SWIRL that add the client address to `X-Forwarded-For` (SWIRL 5.1 and later). With the default of `0` SWIRL takes the proxy's address for the client's, and the sign-in lockout and rate limits treat all users as one.
 - **The MCP service in static mode** has no inbound authentication, so the chart accepts only `ClusterIP` for it. Any pod that can reach the service acts as the token's user.
+
+### Upgrading to 0.6.0
+
+Chart 0.6.0 is the first that deploys what SWIRL 5 needs. Earlier charts had no Qdrant, no object storage, no Ollama and no workers for two of SWIRL 5's queues, so a SWIRL 5 image installed from them could not complete a search or use the Semantic Cache.
+
+An upgrade does the following:
+
+- **Three services are added, each on by default:** Qdrant (`qdrant`), SeaweedFS as S3 object storage (`storage`) and Ollama (`ollama`). SWIRL is pointed at them through `SWIRL_QDRANT_MODE`, `SWIRL_QDRANT_URL`, `SWIRL_STORAGE_MODE`, `SWIRL_STORAGE_BACKEND`, `SWIRL_STORAGE_ENDPOINT` and `SWIRL_OLLAMA_URL`, which the chart adds to the environment unless you set them in `swirl.configMap.envConfig`. To use a service of your own, set `<service>.enabled: false` and give its address in `qdrant.externalUrl`, `storage.externalEndpoint` or `ollama.externalUrl`.
+- **Two persistent volumes are requested**, 10Gi for Qdrant and 20Gi for the object storage, from the cluster's default storage class unless `persistence.storageClass` names another. They are kept when the release is uninstalled.
+- **The object storage gets its own key pair.** The chart generates it on install, stores it in the Secret `<name>-storage-keys`, and keeps it on upgrade and uninstall, as it does for the Django `SECRET_KEY`. SeaweedFS refuses any other key. Supply `SWIRL_STORAGE_ACCESS_KEY` and `SWIRL_STORAGE_SECRET_KEY` in `swirl.secret.envSecrets` to choose the pair yourself; tools that render the chart without a cluster (`helm template`, some GitOps controllers) must do this, or they produce new keys on every render.
+- **Two Celery worker deployments are added:** `celery-worker-corpus` and `celery-worker-orchestrator`. SWIRL 5 does not complete a search without the second.
+- **The topic text matcher is off by default.** SWIRL 5 does this work in its own processes. Its pod and network policy are removed by the upgrade; set `topicTextMatcher.enabled: true` if you run a SWIRL 4 image.
+- **SWIRL's start-up runs three more commands** (`search_only_sync`, `init_qdrant`, `init_storage`) and the post-install job one more (`reconcile_ollama_url`). Each is safe to repeat. On a SWIRL 4 image they do not exist and only print a warning.
+- **Network policies are created** for the three new services, on the same terms as for Redis and Tika.
+
+Check before you upgrade:
+
+- **Capacity.** With default values the new pods request 2.75 CPU and 9.5Gi of memory between them (Qdrant 0.5 CPU and 1Gi, object storage 0.25 CPU and 0.5Gi, Ollama 1 CPU and 4Gi, two workers 0.5 CPU and 2Gi each), less the topic text matcher's 4 CPU and 5Gi.
+- **Ollama's image is large**: about 9 GB to download, because the models are built in. The pod's first start on a node takes as long as that pull, and the node needs the disk space for it. The image is public and needs no pull secret. SWIRL 5 uses Ollama by default for three things of its own, besides any chat or RAG provider you choose: labels for pinned results, working out a document's date when it is added to the Semantic Cache, and the nightly improvement run. Set `ollama.enabled: false` only for a search-only installation (`SWIRL_SEARCH_ONLY`), or after you have given those three roles to other AI providers.
+- **A SWIRL 4 release** that should stay as it is: set `qdrant.enabled`, `storage.enabled` and `ollama.enabled` to `false`, `topicTextMatcher.enabled` to `true`, and `celeryWorker.queues.corpus.enabled` and `celeryWorker.queues.orchestrator.enabled` to `false`.
+- **A licence for SWIRL 5** must include the Semantic Cache for the cache to be used.
 
 ### Upgrading to 0.5.0
 

@@ -328,6 +328,120 @@ tika:
   port: 9998
 
 # ==============================================================================
+# Qdrant (vector store of the SWIRL 5 Semantic Cache)
+# ==============================================================================
+# SWIRL 5 needs a Qdrant. To use one you run yourself, set enabled to false and
+# give its address in externalUrl (and its key, if it has one, as
+# SWIRL_QDRANT_API_KEY in swirl.secret.envSecrets).
+qdrant:
+  enabled: true
+  externalUrl: ""
+  # Security context of the pod and of its container
+  podSecurityContext: {}
+  securityContext: {}
+  # The pod does not call the Kubernetes API, so it gets no service account token
+  automountServiceAccountToken: false
+  image:
+    pullPolicy: IfNotPresent
+    repository: qdrant/qdrant
+    tag: v1.18.2
+  port: 6333
+  # The vectors live on this volume. It is kept when the release is
+  # uninstalled; delete the claim yourself to discard the data.
+  persistence:
+    enabled: true
+    size: 10Gi
+    # Empty = the cluster's default storage class
+    storageClass: ""
+    # Use a claim you created, in place of one the chart asks for
+    existingClaim: ""
+  resources:
+    limits:
+      cpu: 2
+      memory: "4Gi"
+    requests:
+      cpu: "500m"
+      memory: "1Gi"
+  nodeSelector: {}
+  tolerations: []
+
+# ==============================================================================
+# Object storage (documents kept by the SWIRL 5 Semantic Cache)
+# ==============================================================================
+# SeaweedFS with its S3 interface. To use an S3 service you run yourself, set
+# enabled to false, give its address in externalEndpoint, and supply
+# SWIRL_STORAGE_ACCESS_KEY and SWIRL_STORAGE_SECRET_KEY in
+# swirl.secret.envSecrets (bucket and region: SWIRL_STORAGE_BUCKET and
+# SWIRL_STORAGE_REGION in swirl.configMap.envConfig).
+#
+# The bundled service accepts one key pair. The chart generates it on install
+# and keeps it, unless both keys are supplied in swirl.secret.envSecrets.
+storage:
+  enabled: true
+  externalEndpoint: ""
+  # Security context of the pod and of its container
+  podSecurityContext: {}
+  securityContext: {}
+  # The pod does not call the Kubernetes API, so it gets no service account token
+  automountServiceAccountToken: false
+  image:
+    pullPolicy: IfNotPresent
+    repository: chrislusf/seaweedfs
+    tag: "4.36"
+  port: 8333
+  # The documents live on this volume. It is kept when the release is
+  # uninstalled; delete the claim yourself to discard the data.
+  persistence:
+    enabled: true
+    size: 20Gi
+    # Empty = the cluster's default storage class
+    storageClass: ""
+    # Use a claim you created, in place of one the chart asks for
+    existingClaim: ""
+  resources:
+    limits:
+      cpu: 1
+      memory: "2Gi"
+    requests:
+      cpu: "250m"
+      memory: "512Mi"
+  nodeSelector: {}
+  tolerations: []
+
+# ==============================================================================
+# Ollama (local models for SWIRL 5)
+# ==============================================================================
+# SWIRL's Ollama image (public, about 9 GB) carries the models SWIRL 5 uses by
+# default for labels on pinned results, for working out a document's date when
+# it enters the Semantic Cache, and for the nightly improvement run. To use an
+# Ollama you run yourself, set enabled to false and give its address in
+# externalUrl. With neither, those three have nothing to call: run search-only
+# (SWIRL_SEARCH_ONLY) or give their roles to other AI providers.
+ollama:
+  enabled: true
+  externalUrl: ""
+  replicaCount: 1
+  # Security context of the pod and of its container
+  podSecurityContext: {}
+  securityContext: {}
+  # The pod does not call the Kubernetes API, so it gets no service account token
+  automountServiceAccountToken: false
+  image:
+    pullPolicy: IfNotPresent
+    repository: swirlai/release-ollama-enterprise
+    tag: "0.30.10"
+  port: 11434
+  resources:
+    limits:
+      cpu: 4
+      memory: "8Gi"
+    requests:
+      cpu: 1
+      memory: "4Gi"
+  nodeSelector: {}
+  tolerations: []
+
+# ==============================================================================
 # MCP (Model Context Protocol) Server Configuration
 # ==============================================================================
 # SWIRL 5 includes a built-in MCP server. It runs from the SWIRL image
@@ -397,8 +511,10 @@ mcp:
 # ==============================================================================
 # Topic Text Matcher Configuration (for text summarization/RAG)
 # ==============================================================================
+# SWIRL 5 does this work inside its own processes and does not call this
+# service. Enable it only for a SWIRL 4 image.
 topicTextMatcher:
-  enabled: true
+  enabled: false
   configMap:
     envConfig:
       WORKER_CLASS: "sync"   # Gunicorn worker class
@@ -576,6 +692,90 @@ celeryWorker:
     maintenance:
       enabled: true
       queues: "maintenance"
+      replicaCount: 1
+      resources:
+        limits:
+          cpu: 1
+          memory: "4Gi"
+        requests:
+          cpu: 0.5
+          memory: "2Gi"
+      autoscaling:
+        enabled: true
+        minReplicas: 1
+        maxReplicas: 2
+        queueDepthTarget: "10.0"
+        busyRatioTarget: "1.0"
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: 300
+            podValue: 1
+            periodSeconds: 60
+          scaleDown:
+            stabilizationWindowSeconds: 300
+            podValue: 1
+            periodSeconds: 60
+      probe:
+        liveness:
+          execCommand: ["celery", "-A", "swirl_server", "inspect", "ping"]
+          failureThreshold: 3
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 30
+        readiness:
+          execCommand: ["celery", "-A", "swirl_server", "inspect", "active"]
+          failureThreshold: 3
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 30
+
+    # SWIRL 5: writes search results into the Semantic Cache (Qdrant and the
+    # object storage).
+    corpus:
+      enabled: true
+      queues: "corpus"
+      replicaCount: 1
+      resources:
+        limits:
+          cpu: 1
+          memory: "4Gi"
+        requests:
+          cpu: 0.5
+          memory: "2Gi"
+      autoscaling:
+        enabled: true
+        minReplicas: 1
+        maxReplicas: 2
+        queueDepthTarget: "10.0"
+        busyRatioTarget: "1.0"
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: 300
+            podValue: 1
+            periodSeconds: 60
+          scaleDown:
+            stabilizationWindowSeconds: 300
+            podValue: 1
+            periodSeconds: 60
+      probe:
+        liveness:
+          execCommand: ["celery", "-A", "swirl_server", "inspect", "ping"]
+          failureThreshold: 3
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 30
+        readiness:
+          execCommand: ["celery", "-A", "swirl_server", "inspect", "active"]
+          failureThreshold: 3
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 30
+
+    # SWIRL 5: coordinates each search. Without a worker on this queue no
+    # search completes.
+    orchestrator:
+      enabled: true
+      queues: "search_orchestrator"
       replicaCount: 1
       resources:
         limits:

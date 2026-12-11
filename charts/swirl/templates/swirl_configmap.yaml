@@ -7,6 +7,39 @@ metadata:
     {{ include "common.labels" $ | nindent 4 }}
 data:
   USE_SEPARATE_CELERY_WORKER: {{ .Values.celeryWorker.enabled | quote }}
+{{- /*
+Where SWIRL 5 finds Qdrant, the object storage and Ollama: the bundled
+service when it is enabled, else the address given for an outside one. A key
+the operator sets in swirl.configMap.envConfig is left alone.
+*/}}
+{{- $envConfig := default dict .Values.swirl.configMap.envConfig }}
+{{- $computed := dict }}
+{{- if .Values.qdrant.enabled }}
+{{- $_ := set $computed "SWIRL_QDRANT_MODE" "external" }}
+{{- $_ := set $computed "SWIRL_QDRANT_URL" (printf "http://qdrant:%v" .Values.qdrant.port) }}
+{{- else if .Values.qdrant.externalUrl }}
+{{- $_ := set $computed "SWIRL_QDRANT_MODE" "external" }}
+{{- $_ := set $computed "SWIRL_QDRANT_URL" .Values.qdrant.externalUrl }}
+{{- end }}
+{{- if .Values.storage.enabled }}
+{{- $_ := set $computed "SWIRL_STORAGE_MODE" "external" }}
+{{- $_ := set $computed "SWIRL_STORAGE_BACKEND" "s3" }}
+{{- $_ := set $computed "SWIRL_STORAGE_ENDPOINT" (printf "http://seaweedfs:%v" .Values.storage.port) }}
+{{- else if .Values.storage.externalEndpoint }}
+{{- $_ := set $computed "SWIRL_STORAGE_MODE" "external" }}
+{{- $_ := set $computed "SWIRL_STORAGE_BACKEND" "s3" }}
+{{- $_ := set $computed "SWIRL_STORAGE_ENDPOINT" .Values.storage.externalEndpoint }}
+{{- end }}
+{{- if .Values.ollama.enabled }}
+{{- $_ := set $computed "SWIRL_OLLAMA_URL" (printf "http://ollama:%v" .Values.ollama.port) }}
+{{- else if .Values.ollama.externalUrl }}
+{{- $_ := set $computed "SWIRL_OLLAMA_URL" .Values.ollama.externalUrl }}
+{{- end }}
+{{- range $key, $value := $computed }}
+{{- if not (hasKey $envConfig $key) }}
+  {{ $key }}: {{ $value | quote }}
+{{- end }}
+{{- end }}
 {{- with .Values.swirl.configMap.envConfig }}
   {{- toYaml . | nindent 2 }}
 {{- end }}

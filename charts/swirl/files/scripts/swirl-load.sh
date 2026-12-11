@@ -17,6 +17,22 @@ echo "msal and oauth config loading completed";
 echo '*** Holding for 30s';
 sleep 30;
 
+# SWIRL 5 set-up. Each step is safe to repeat, and a failure is a warning: a
+# SWIRL 4 image does not have these commands, and search works without the
+# Semantic Cache.
+# Search-only mode (SWIRL_SEARCH_ONLY): keep the local Ollama AI Provider rows
+# inactive. Does nothing when the mode is off.
+if ! python manage.py search_only_sync; then
+  echo "WARNING: search_only_sync did not run; AI Provider rows were not synced to SWIRL_SEARCH_ONLY" >&2
+fi
+# The Semantic Cache's Qdrant collections and its storage bucket.
+if ! python manage.py init_qdrant; then
+  echo "WARNING: init_qdrant failed - Semantic Cache collections not initialized; cache queries will be unavailable" >&2
+fi
+if ! python manage.py init_storage; then
+  echo "WARNING: init_storage failed - cache document storage bucket not initialized" >&2
+fi
+
 
 if [ "$USE_SEPARATE_CELERY_WORKER" == "true" ]; then
     echo "Separate Celery Worker Pods";
