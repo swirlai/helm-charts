@@ -411,10 +411,12 @@ storage:
 # ==============================================================================
 # Ollama (local models for SWIRL 5)
 # ==============================================================================
-# SWIRL's Ollama image carries the models SWIRL uses when no hosted AI
-# provider is configured. To use an Ollama you run yourself, set enabled to
-# false and give its address in externalUrl. With neither, SWIRL's preloaded
-# Ollama AI Providers have nothing to call: use hosted providers.
+# SWIRL's Ollama image (public, about 9 GB) carries the models SWIRL 5 uses by
+# default for labels on pinned results, for working out a document's date when
+# it enters the Semantic Cache, and for the nightly improvement run. To use an
+# Ollama you run yourself, set enabled to false and give its address in
+# externalUrl. With neither, those three have nothing to call: run search-only
+# (SWIRL_SEARCH_ONLY) or give their roles to other AI providers.
 ollama:
   enabled: true
   externalUrl: ""

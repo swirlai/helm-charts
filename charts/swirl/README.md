@@ -362,7 +362,7 @@ An upgrade does the following:
 Check before you upgrade:
 
 - **Capacity.** With default values the new pods request 2.75 CPU and 9.5Gi of memory between them (Qdrant 0.5 CPU and 1Gi, object storage 0.25 CPU and 0.5Gi, Ollama 1 CPU and 4Gi, two workers 0.5 CPU and 2Gi each), less the topic text matcher's 4 CPU and 5Gi.
-- **Ollama's image is large**: about 9 GB to download, because the models are built in. The pod's first start on a node takes as long as that pull, and the node needs the disk space for it. The image is public and needs no pull secret. Set `ollama.enabled: false` if you only use hosted AI providers.
+- **Ollama's image is large**: about 9 GB to download, because the models are built in. The pod's first start on a node takes as long as that pull, and the node needs the disk space for it. The image is public and needs no pull secret. SWIRL 5 uses Ollama by default for three things of its own, besides any chat or RAG provider you choose: labels for pinned results, working out a document's date when it is added to the Semantic Cache, and the nightly improvement run. Set `ollama.enabled: false` only for a search-only installation (`SWIRL_SEARCH_ONLY`), or after you have given those three roles to other AI providers.
 - **A SWIRL 4 release** that should stay as it is: set `qdrant.enabled`, `storage.enabled` and `ollama.enabled` to `false`, `topicTextMatcher.enabled` to `true`, and `celeryWorker.queues.corpus.enabled` and `celeryWorker.queues.orchestrator.enabled` to `false`.
 - **A licence for SWIRL 5** must include the Semantic Cache for the cache to be used.
 
