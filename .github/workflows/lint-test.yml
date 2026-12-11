@@ -249,8 +249,9 @@ jobs:
   # they really run here, on a throwaway kind cluster: SWIRL's pods must reach
   # them and nothing else may, the object storage must refuse any key but the
   # generated pair, and keys and data must outlive an upgrade and a restart.
-  # Redis runs from the public image; the SWIRL and Ollama images are private
-  # and never start.
+  # Redis runs from the public image. The SWIRL image is private and never
+  # starts. Ollama's image is public but about 9 GB, too large to pull here,
+  # so its pod is left to wait.
   data-services:
     runs-on: ubuntu-latest
     permissions:
