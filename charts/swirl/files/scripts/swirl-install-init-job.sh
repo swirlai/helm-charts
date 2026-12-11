@@ -65,3 +65,9 @@ fi
 python swirl.py load_data
 python swirl.py reload_ai_prompts
 python swirl.py load_branding
+
+# Point the preloaded Ollama AI Providers at SWIRL_OLLAMA_URL. Does nothing
+# when it is empty; a SWIRL 4 image does not have the command.
+if ! python manage.py reconcile_ollama_url; then
+  echo "WARNING: reconcile_ollama_url did not run; the Ollama AI Providers keep their stored address" >&2
+fi

@@ -1,0 +1,170 @@
+{{- /*
+Object storage for the documents SWIRL 5's Semantic Cache keeps: SeaweedFS
+with its S3 interface. It serves SWIRL and nothing else.
+
+Its S3 interface accepts one key pair. Unless SWIRL_STORAGE_ACCESS_KEY and
+SWIRL_STORAGE_SECRET_KEY are both supplied in swirl.secret.envSecrets, the
+chart generates the pair on install, gives it to every SWIRL pod and to
+SeaweedFS, and keeps it on upgrade and on uninstall, as it does for the
+Django SECRET_KEY. `lookup` needs the cluster: tools that render the chart
+without it would get new keys on every render, so supply the keys with those.
+*/ -}}
+{{- if .Values.storage.enabled }}
+{{- $ns := default (include "swirl.name" $) .Values.namespace }}
+{{- $envSecrets := default dict .Values.swirl.secret.envSecrets }}
+{{- $access := "" }}
+{{- $secret := "" }}
+{{- if include "swirl.storageKeys.generated" $ }}
+{{- $existing := lookup "v1" "Secret" $ns (include "swirl.storageKeys.name" $) }}
+{{- if and $existing $existing.data (index $existing.data "SWIRL_STORAGE_ACCESS_KEY") (index $existing.data "SWIRL_STORAGE_SECRET_KEY") }}
+{{- $access = index $existing.data "SWIRL_STORAGE_ACCESS_KEY" | b64dec }}
+{{- $secret = index $existing.data "SWIRL_STORAGE_SECRET_KEY" | b64dec }}
+{{- else }}
+{{- $access = randAlphaNum 20 }}
+{{- $secret = randAlphaNum 40 }}
+{{- end }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "swirl.storageKeys.name" $ | quote }}
+  namespace: {{ $ns | quote }}
+  labels:
+    {{- include "common.labels" $ | nindent 4 }}
+  annotations:
+    "helm.sh/resource-policy": keep
+type: Opaque
+data:
+  SWIRL_STORAGE_ACCESS_KEY: {{ $access | b64enc | quote }}
+  SWIRL_STORAGE_SECRET_KEY: {{ $secret | b64enc | quote }}
+{{- else }}
+{{- $access = index $envSecrets "SWIRL_STORAGE_ACCESS_KEY" | toString }}
+{{- $secret = index $envSecrets "SWIRL_STORAGE_SECRET_KEY" | toString }}
+{{- end }}
+{{- $identity := dict "name" "swirl" "credentials" (list (dict "accessKey" $access "secretKey" $secret)) "actions" (list "Admin" "Read" "Write" "List" "Tagging") }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "swirl.storageConfig.name" $ | quote }}
+  namespace: {{ $ns | quote }}
+  labels:
+    {{- include "common.labels" $ | nindent 4 }}
+type: Opaque
+data:
+  s3.json: {{ dict "identities" (list $identity) | toJson | b64enc | quote }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: seaweedfs
+  namespace: {{ $ns | quote }}
+  labels:
+    {{- include "common.labels" . | nindent 4 }}
+spec:
+  serviceName: seaweedfs
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: seaweedfs
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: seaweedfs
+        app.kubernetes.io/instance: {{ .Release.Name }}
+      annotations:
+        # SeaweedFS reads its keys at start: restart it when they change.
+        checksum/s3-keys: {{ printf "%s:%s" $access $secret | sha256sum }}
+    spec:
+      automountServiceAccountToken: {{ .Values.storage.automountServiceAccountToken | default false }}
+      {{- with .Values.storage.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: seaweedfs
+          {{- with .Values.storage.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          image: "{{ .Values.storage.image.repository }}:{{ .Values.storage.image.tag }}"
+          imagePullPolicy: {{ .Values.storage.image.pullPolicy }}
+          args:
+            - server
+            - -dir=/data
+            - -s3
+            - -s3.port={{ .Values.storage.port }}
+            - -s3.config=/etc/seaweedfs/s3.json
+            - -volume.max=0
+          ports:
+            - containerPort: {{ .Values.storage.port }}
+              name: s3
+          readinessProbe:
+            tcpSocket:
+              port: s3
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: s3
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.storage.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: s3-config
+              mountPath: /etc/seaweedfs
+              readOnly: true
+      volumes:
+        - name: s3-config
+          secret:
+            secretName: {{ include "swirl.storageConfig.name" $ | quote }}
+        {{- if not .Values.storage.persistence.enabled }}
+        - name: data
+          emptyDir: {}
+        {{- else if .Values.storage.persistence.existingClaim }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Values.storage.persistence.existingClaim | quote }}
+        {{- end }}
+      {{- with .Values.storage.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.storage.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- if and .Values.storage.persistence.enabled (not .Values.storage.persistence.existingClaim) }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with .Values.storage.persistence.storageClass }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.storage.persistence.size | quote }}
+  {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: seaweedfs
+  namespace: {{ $ns | quote }}
+  labels:
+    {{- include "common.labels" . | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/name: seaweedfs
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - protocol: TCP
+      port: {{ .Values.storage.port }}
+      targetPort: s3
+{{- end }}

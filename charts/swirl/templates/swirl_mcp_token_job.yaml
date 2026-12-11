@@ -87,10 +87,7 @@ spec:
                 name: {{ printf "%s-%s" (include "swirl.name" $) "env-config" | quote }}
             - secretRef:
                 name: {{ printf "%s-%s" (include "swirl.name" $) "env-secrets" | quote }}
-            {{- if include "swirl.generatedSecretKey.enabled" $ }}
-            - secretRef:
-                name: {{ include "swirl.generatedSecretKey.name" $ | quote }}
-            {{- end }}
+            {{- include "swirl.generatedEnvFrom" $ | nindent 12 }}
       {{- with .Values.swirl.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

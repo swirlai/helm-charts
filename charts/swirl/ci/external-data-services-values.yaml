@@ -1,0 +1,10 @@
+# chart-testing values: Qdrant, object storage and Ollama run outside the release.
+qdrant:
+  enabled: false
+  externalUrl: https://qdrant.example.test:6333
+storage:
+  enabled: false
+  externalEndpoint: https://s3.example.test
+ollama:
+  enabled: false
+  externalUrl: http://ollama.example.test:11434
