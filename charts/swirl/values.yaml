@@ -62,6 +62,9 @@ swirl:
   configMap:
     # Environment configuration variables
     envConfig:
+      # E-mail address of the admin user that the set-up job creates. The job
+      # fails without one. Set your own; the default is the Compose bundle's.
+      ADMIN_USER_EMAIL: admin@swirl.today
       # Django: defines host/domains which swirl app can serve
       ALLOWED_HOSTS: localhost,127.0.0.1,swirl-service.swirl.svc.cluster.local
       # Inform Djang Axes how to determine client ip addresses for reporting/lockout

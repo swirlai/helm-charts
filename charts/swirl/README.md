@@ -195,6 +195,8 @@ swirl:
       # MICROSOFT_CLIENT_SECRET: "<client-secret>"
   configMap:
     envConfig:
+      # E-mail address of the admin user (the set-up job needs one)
+      ADMIN_USER_EMAIL: "<admin-email>"
       # Database
       SQL_HOST: "your-postgres-server.postgres.database.azure.com"
       SQL_PORT: "5432"
@@ -353,6 +355,7 @@ Chart 0.7.0 is the chart for SWIRL Enterprise 5.1.0.0.
 - **To stay on another SWIRL release**, set `swirl.image.tag`, `redisCache.image.tag`, `redisBroker.image.tag` and `tika.image.tag` in your values.
 - **With `celeryWorker.enabled: false`** the SWIRL pod now also starts the corpus worker when the image has one. Before, nothing consumed the corpus queue in that set-up and documents were never indexed into the Semantic Cache. The default, separate worker pods, already ran it.
 - `appVersion` now carries the SWIRL release, `5.1.0.0`, in place of `stable`.
+- **`ADMIN_USER_EMAIL` now has a default**, `admin@swirl.today`, in `swirl.configMap.envConfig`. The set-up job that creates the admin user needs an address and failed without one; earlier charts neither set nor documented it. Set your own address in your values.
 
 ### Upgrading to 0.6.0
 
