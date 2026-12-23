@@ -350,7 +350,7 @@ Other points:
 Chart 0.7.0 is the chart for SWIRL Enterprise 5.1.0.0.
 
 - **The SWIRL, Redis and Tika image tags now default to `v5_1_0_0`**, where earlier charts defaulted to `latest`. If your values already set these tags, nothing changes for you. If they do not, the upgrade moves your pods from whatever `latest` was on each node to 5.1.0.0. Take a backup of the database first, as for any SWIRL upgrade; the 5.1 migrations run at start-up.
-- **To stay on another SWIRL release**, set `swirl.image.tag`, `redisCache.image.tag`, `redisBroker.image.tag` and `tika.image.tag` in your values. A deployment that needs the Elasticsearch 7 build sets `swirl.image.tag` to `v5_1_0_0-es7_1` and `SWIRL_ES_VERSION` to `"7"`.
+- **To stay on another SWIRL release**, set `swirl.image.tag`, `redisCache.image.tag`, `redisBroker.image.tag` and `tika.image.tag` in your values.
 - **With `celeryWorker.enabled: false`** the SWIRL pod now also starts the corpus worker when the image has one. Before, nothing consumed the corpus queue in that set-up and documents were never indexed into the Semantic Cache. The default, separate worker pods, already ran it.
 - `appVersion` now carries the SWIRL release, `5.1.0.0`, in place of `stable`.
 
