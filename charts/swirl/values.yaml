@@ -110,7 +110,7 @@ swirl:
   image:
     pullPolicy: IfNotPresent
     repository: swirlai/release-swirl-search-enterprise
-    tag: latest
+    tag: v5_1_0_0
 
   # Where the SWIRL pod keeps /app/logs. true (the default, as before): a
   # directory on the node, /var/log/<name>-logs, which a log agent on the node
@@ -283,7 +283,7 @@ redisCache:
   image:
     pullPolicy: Always
     repository: swirlai/release-redis-enterprise
-    tag: latest
+    tag: v5_1_0_0
   port: 6379
 
 # ==============================================================================
@@ -300,7 +300,7 @@ redisBroker:
   image:
     pullPolicy: Always
     repository: swirlai/release-redis-enterprise
-    tag: latest
+    tag: v5_1_0_0
   port: 6379
   resources:
     limits:
@@ -324,7 +324,7 @@ tika:
   image:
     pullPolicy: Always
     repository: swirlai/release-tika-enterprise
-    tag: latest
+    tag: v5_1_0_0
   port: 9998
 
 # ==============================================================================

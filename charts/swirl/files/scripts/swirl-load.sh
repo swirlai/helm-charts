@@ -39,6 +39,14 @@ if [ "$USE_SEPARATE_CELERY_WORKER" == "true" ]; then
     COMPONENTS=celery-beats
 else
     COMPONENTS="celery-worker celery-beats celery-healthcheck-worker"
+    # "celery-worker" stands for the search, page-fetch, interactive and
+    # maintenance workers (and the search orchestrator when it is on). It does
+    # not include SWIRL 5's corpus worker, so name that one where the image
+    # has it; without it nothing consumes the corpus queue and documents are
+    # never indexed into the Semantic Cache.
+    if grep -q "celery-corpus-worker" swirl/services.py 2>/dev/null; then
+        COMPONENTS="$COMPONENTS celery-corpus-worker"
+    fi
 fi
 python swirl.py start $COMPONENTS
 daphne -b 0.0.0.0 -p 8000 swirl_server.asgi:application

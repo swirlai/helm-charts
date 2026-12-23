@@ -341,9 +341,18 @@ mcp:
 
 Other points:
 
-- **Pin the images.** The image tags default to `latest`. Set `swirl.image.tag` and the tags of the other images to the release you have tested, so that a pod restart cannot bring in a different version.
+- **The images are pinned.** Each chart version names the SWIRL release it was prepared for: this one sets `swirl.image.tag` and the Redis and Tika image tags to `v5_1_0_0`, beside the pinned Qdrant, SeaweedFS and Ollama versions. A pod restart therefore cannot bring in a different version. To run another release, set the tags yourself; to move to a newer SWIRL, upgrade the chart or change the tags as a planned step, after a backup. The topic text matcher image (off by default, for SWIRL 4 only) stays on `latest`.
 - **Behind an ingress or load balancer**, set `SWIRL_TRUSTED_PROXY_COUNT` in `swirl.configMap.envConfig` to the number of proxies in front of SWIRL that add the client address to `X-Forwarded-For` (SWIRL 5.1 and later). With the default of `0` SWIRL takes the proxy's address for the client's, and the sign-in lockout and rate limits treat all users as one.
 - **The MCP service in static mode** has no inbound authentication, so the chart accepts only `ClusterIP` for it. Any pod that can reach the service acts as the token's user.
+
+### Upgrading to 0.7.0
+
+Chart 0.7.0 is the chart for SWIRL Enterprise 5.1.0.0.
+
+- **The SWIRL, Redis and Tika image tags now default to `v5_1_0_0`**, where earlier charts defaulted to `latest`. If your values already set these tags, nothing changes for you. If they do not, the upgrade moves your pods from whatever `latest` was on each node to 5.1.0.0. Take a backup of the database first, as for any SWIRL upgrade; the 5.1 migrations run at start-up.
+- **To stay on another SWIRL release**, set `swirl.image.tag`, `redisCache.image.tag`, `redisBroker.image.tag` and `tika.image.tag` in your values. A deployment that needs the Elasticsearch 7 build sets `swirl.image.tag` to `v5_1_0_0-es7_1` and `SWIRL_ES_VERSION` to `"7"`.
+- **With `celeryWorker.enabled: false`** the SWIRL pod now also starts the corpus worker when the image has one. Before, nothing consumed the corpus queue in that set-up and documents were never indexed into the Semantic Cache. The default, separate worker pods, already ran it.
+- `appVersion` now carries the SWIRL release, `5.1.0.0`, in place of `stable`.
 
 ### Upgrading to 0.6.0
 
