@@ -44,9 +44,9 @@ helm show all swirl/swirl
 ### swirl
 AI-powered search platform for Azure Kubernetes Service (AKS)
 
-- **Version**: 1.0.0
-- **App Version**: stable
-- **Documentation**: [charts/swirl-search/README.md](charts/swirl-search/README.md)
+- **Version**: 0.7.0
+- **App Version**: 5.1.0.0 (SWIRL Enterprise)
+- **Documentation**: [charts/swirl/README.md](charts/swirl/README.md)
 - **Source**: https://github.com/swirlai/swirl-search
 
 ## Development
